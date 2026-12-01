@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from io import BytesIO
+from types import SimpleNamespace
 
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
@@ -10,6 +11,8 @@ from rest_framework.test import APIRequestFactory, APITestCase, force_authentica
 from unittest.mock import patch
 
 from .models import MT5Account, MT5Deal, MT5Order, MT5Position, Trade
+from .serializers import MT5AccountSerializer
+from .service import _account_info_to_dict
 from .services import MT5Service
 from .views import MT5AccountViewSet, ea_report
 from .journal import session_for
@@ -47,6 +50,24 @@ class MT5CredentialsTests(TestCase):
             company='Old Broker Ltd',
             is_demo=True,
         )
+
+    def test_mt5_trade_modes_classify_demo_contest_and_real_accounts(self):
+        for trade_mode, expected_demo in ((0, True), (1, True), (2, False)):
+            with self.subTest(trade_mode=trade_mode):
+                account_info = _account_info_to_dict(SimpleNamespace(
+                    trade_mode=trade_mode,
+                    server='Broker-Live',
+                ))
+                self.assertEqual(account_info['is_demo'], expected_demo)
+
+    def test_trial_server_is_reported_as_demo_even_if_saved_flag_is_false(self):
+        self.account.server = 'Exness-MT5Trial8'
+        self.account.is_demo = False
+        self.account.save(update_fields=['server', 'is_demo'])
+
+        serialized = MT5AccountSerializer(self.account).data
+
+        self.assertTrue(serialized['isDemo'])
 
     @patch('mt5.services.mt5_service.encrypt_password', return_value='new-encrypted-password')
     def test_changing_account_resets_old_snapshot(self, _encrypt_password):

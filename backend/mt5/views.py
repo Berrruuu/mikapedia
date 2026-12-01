@@ -15,6 +15,7 @@ from .models import (
 )
 from .journal import build_journal_workbook, get_account_timeframe, session_for
 from .backtest import calculate_backtest_metrics
+from .service import is_demo_server
 from .serializers import (
     MT5AccountSerializer, MT5CredentialsSerializer,
     MT5PositionSerializer, MT5OrderSerializer, MT5DealSerializer,
@@ -436,11 +437,15 @@ def ea_report(request):
     account.currency = request.data.get('currency', account.currency)
     account.status = 'connected'
     account.last_sync = tz.now()
+    if is_demo_server(server):
+        account.is_demo = True
     if positions_provided:
         account.open_positions = len(request.data['positions'])
     if pending_orders_provided:
         account.pending_orders = len(request.data['pending_orders'])
     account_update_fields = ['balance', 'equity', 'floating_pnl', 'currency', 'status', 'last_sync']
+    if is_demo_server(server):
+        account_update_fields.append('is_demo')
     if positions_provided:
         account_update_fields.append('open_positions')
     if pending_orders_provided:

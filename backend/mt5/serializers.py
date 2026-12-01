@@ -6,6 +6,7 @@ from .models import (
     BacktestJournal, BacktestTrade, MT5Account, MT5Position, MT5Order, MT5Deal,
 )
 from users.serializers import UserSerializer
+from .service import is_demo_server
 
 
 class BacktestJournalSerializer(serializers.ModelSerializer):
@@ -146,10 +147,13 @@ class MT5AccountSerializer(serializers.ModelSerializer):
     openPositions = serializers.IntegerField(source='open_positions')
     pendingOrders = serializers.IntegerField(source='pending_orders')
     lastSync      = serializers.DateTimeField(source='last_sync', allow_null=True)
-    isDemo        = serializers.BooleanField(source='is_demo')
+    isDemo        = serializers.SerializerMethodField()
     errorMessage  = serializers.CharField(source='error_message', read_only=True)
     positions     = MT5PositionSerializer(many=True, read_only=True)
     orders        = MT5OrderSerializer(many=True, read_only=True)
+
+    def get_isDemo(self, obj):
+        return obj.is_demo or is_demo_server(obj.server)
 
     class Meta:
         model = MT5Account

@@ -20,6 +20,14 @@ from .manager import manager as mt5_manager
 
 logger = logging.getLogger(__name__)
 
+MT5_REAL_TRADE_MODE = 2
+
+
+def is_demo_server(server: str) -> bool:
+    normalized_server = str(server or '').casefold()
+    return any(marker in normalized_server for marker in ('demo', 'trial', 'contest'))
+
+
 # ─── Encryption ───────────────────────────────────────────────────────────────
 
 # encryption helpers moved to mt5.crypto
@@ -110,6 +118,7 @@ def get_account_snapshot(login: int, password: str, server: str) -> dict:
 def _account_info_to_dict(info) -> dict:
     balance  = getattr(info, 'balance', 0) or 0
     equity   = getattr(info, 'equity', 0) or 0
+    server = getattr(info, 'server', '')
     drawdown = round((1 - equity / balance) * 100, 2) if balance > 0 else 0
     return {
         'login':            getattr(info, 'login', 0),
@@ -123,9 +132,12 @@ def _account_info_to_dict(info) -> dict:
         'currency':         getattr(info, 'currency', 'USD'),
         'leverage':         getattr(info, 'leverage', 100),
         'company':          getattr(info, 'company', ''),
-        'server':           getattr(info, 'server', ''),
+        'server':           server,
         'name':             getattr(info, 'name', ''),
-        'is_demo':          getattr(info, 'trade_mode', 0) == 1,
+        'is_demo':          (
+            getattr(info, 'trade_mode', None) != MT5_REAL_TRADE_MODE
+            or is_demo_server(server)
+        ),
     }
 
 

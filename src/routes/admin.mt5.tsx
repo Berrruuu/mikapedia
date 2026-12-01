@@ -152,10 +152,19 @@ function MT5Page() {
 
   // Show all open positions (don't filter by date)
   const filteredAccounts = accounts;
+  const realAccounts = filteredAccounts.filter((account) => !account.isDemo);
   const accountGroups = [
-    { label: "Akun Real", isDemo: false, accounts: filteredAccounts.filter((account) => !account.isDemo) },
+    { label: "Akun Real", isDemo: false, accounts: realAccounts },
     { label: "Akun Demo", isDemo: true, accounts: filteredAccounts.filter((account) => account.isDemo) },
   ];
+  const realTotals = realAccounts.reduce(
+    (totals, account) => ({
+      balance: totals.balance + account.balance,
+      equity: totals.equity + account.equity,
+      floating: totals.floating + account.floatingPnl,
+    }),
+    { balance: 0, equity: 0, floating: 0 },
+  );
 
   // Download trading history for a trader
   const handleDownloadHistory = async (accountId: number, userName: string) => {
@@ -247,9 +256,9 @@ function MT5Page() {
       {summary && (
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
-            { label: "Total Balance", value: `$${summary.totalBalance.toLocaleString()}`, tone: "primary" },
-            { label: "Total Equity",  value: `$${summary.totalEquity.toLocaleString()}`,  tone: "success" },
-            { label: "Total Floating",value: `$${summary.totalFloating.toFixed(2)}`,      tone: summary.totalFloating >= 0 ? "success" : "destructive" },
+            { label: "Real Balance", value: `$${realTotals.balance.toLocaleString()}`, tone: "primary" },
+            { label: "Real Equity",  value: `$${realTotals.equity.toLocaleString()}`,  tone: "success" },
+            { label: "Real Floating",value: `$${realTotals.floating.toFixed(2)}`,      tone: realTotals.floating >= 0 ? "success" : "destructive" },
             { label: "Connected",     value: summary.connected,     tone: "success" },
             { label: "Disconnected",  value: summary.disconnected,  tone: "destructive" },
           ].map((k) => (
