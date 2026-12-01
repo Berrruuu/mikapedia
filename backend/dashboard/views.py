@@ -29,10 +29,12 @@ def admin_dashboard(request):
     total_accounts = mt5_accounts.count()
     present = attendance.filter(status='Present').count()
     late = attendance.filter(status='Late').count()
-    off_day = attendance.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+    is_weekend = AttendanceService.is_weekend(today)
+    off_day = 0 if is_weekend else attendance.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+    total_traders = traders.count()
 
     return success_response({
-        'totalTraders': traders.count(),
+        'totalTraders': total_traders,
         'todaySignals': signals.count(),
         'executionRate': round((executed / total) * 100),
         'mt5Bridge': {
@@ -43,7 +45,8 @@ def admin_dashboard(request):
             'present': present,
             'late': late,
             'offDay': off_day,
-            'absent': max(traders.count() - present - late - off_day, 0),
+            'weekendOff': total_traders if is_weekend else 0,
+            'absent': 0 if is_weekend else max(total_traders - present - late - off_day, 0),
         },
         'signalBreakdown': {
             'executed': executed,
@@ -152,7 +155,10 @@ def trader_dashboard(request):
         pass
 
     return success_response({
-        'attendance': attendance.status if attendance else 'Absent',
+        'attendance': (
+            'Weekend Off' if AttendanceService.is_weekend(today)
+            else attendance.status if attendance else 'Absent'
+        ),
         'todaySignals': signals.count(),
         'executionRate': round((executed / total) * 100),
         'pendingSignals': signals.filter(status__in=['Pending', 'Waiting']).count(),

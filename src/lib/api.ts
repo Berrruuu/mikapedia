@@ -156,7 +156,13 @@ export interface AdminDashboardData {
   todaySignals: number;
   executionRate: number;
   mt5Bridge?: { connected: number; total: number };
-  attendance: { present: number; late: number; offDay: number; absent: number };
+  attendance: {
+    present: number;
+    late: number;
+    offDay: number;
+    weekendOff: number;
+    absent: number;
+  };
   signalBreakdown: {
     executed: number;
     missed: number;
@@ -827,9 +833,12 @@ export interface AttendanceReport {
   end: string;
   totalTraders: number;
   totalDays: number;
+  workingDays: number;
   expected: number;
   present: number;
   late: number;
+  offDay: number;
+  weekendOff: number;
   absent: number;
   attendanceRate: number;
   records: Array<Record<string, unknown>>;

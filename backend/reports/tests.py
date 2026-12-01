@@ -44,3 +44,22 @@ class SessionReportAttendanceTests(TestCase):
 		cover_rec = next(r for r in a_records if r['shift'] == 'Session 2')
 		self.assertIsNotNone(cover_rec.get('covers'))
 		self.assertEqual(cover_rec['covers']['email'], self.trader_b.email)
+
+
+class AttendanceReportWeekendTests(TestCase):
+    def test_weekly_report_excludes_weekends_from_expected_and_absent(self):
+        User = get_user_model()
+        User.objects.create_user(
+            username='weekend_report_trader',
+            email='weekend-report@example.com',
+            password='x',
+            role='trader',
+        )
+
+        report = report_service.get_attendance_report('weekly', date(2026, 7, 11))
+
+        self.assertEqual(report['totalDays'], 7)
+        self.assertEqual(report['workingDays'], 5)
+        self.assertEqual(report['expected'], 5)
+        self.assertEqual(report['weekendOff'], 2)
+        self.assertEqual(report['absent'], 5)

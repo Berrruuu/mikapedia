@@ -46,7 +46,7 @@ type TraderRow = {
   id: string;
   name: string;
   email: string;
-  attendance: "Present" | "Late" | "Absent" | "Off Day";
+  attendance: "Present" | "Late" | "Absent" | "Off Day" | "Weekend Off";
   presence: string;
   status: string;
   accountNumber: string;
@@ -118,6 +118,7 @@ function TradersPage() {
         const attendanceMap = Object.fromEntries(
           attendanceRecords.map((record) => [String(record.user.id), record]),
         );
+        const isWeekend = [0, 6].includes(new Date(`${formatAppDate()}T12:00:00`).getDay());
 
         setTraderUsers(users);
         setShifts(shiftList);
@@ -129,7 +130,7 @@ function TradersPage() {
           const attendanceRecord = attendanceMap[String(user.id)];
           const schedule = scheduleMap[String(user.id)];
           const dailyEntry = entryMap[String(user.id)];
-          const attendance = attendanceRecord ? attendanceRecord.status : "Absent";
+          const attendance = isWeekend ? "Weekend Off" : attendanceRecord?.status ?? "Absent";
           const presence =
             user.status === "active" ? "Online" : user.status === "suspended" ? "Away" : "Offline";
 
@@ -365,7 +366,9 @@ function TradersPage() {
                               ? "bg-warning/10 text-warning border-warning/20"
                               : t.attendance === "Off Day"
                                 ? "bg-muted text-foreground border-border"
-                                : "bg-destructive/10 text-destructive border-destructive/20"
+                                : t.attendance === "Weekend Off"
+                                  ? "bg-muted/50 text-muted-foreground border-border"
+                                  : "bg-destructive/10 text-destructive border-destructive/20"
                         }
                       >
                         {t.attendance}

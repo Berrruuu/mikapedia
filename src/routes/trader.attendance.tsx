@@ -64,6 +64,7 @@ interface AttendanceTodayResponse {
   records: AttendanceRecord[];
   available_shifts: AttendanceShift[];
   off_day_quota: { used: number; limit: number; remaining: number };
+  is_weekend: boolean;
   is_scheduled_off: boolean;
 }
 
@@ -88,6 +89,7 @@ function TraderAttendance() {
   const [availableShifts, setAvailableShifts] = useState<AttendanceShift[]>([]);
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
   const [offDayQuota, setOffDayQuota] = useState({ used: 0, limit: 3, remaining: 3 });
+  const [isWeekend, setIsWeekend] = useState(false);
   const [isScheduledOff, setIsScheduledOff] = useState(false);
   const [loadingRecord, setLoadingRecord] = useState(true);
   const hasMultipleShifts = availableShifts.length > 1;
@@ -172,6 +174,7 @@ function TraderAttendance() {
           setRecords(data.records ?? []);
           setAvailableShifts(data.available_shifts ?? []);
           setOffDayQuota(data.off_day_quota ?? { used: 0, limit: 3, remaining: 3 });
+          setIsWeekend(data.is_weekend ?? false);
           setIsScheduledOff(data.is_scheduled_off ?? false);
 
           if (data.available_shifts?.length === 1) {
@@ -470,6 +473,30 @@ function TraderAttendance() {
   const checkedRecords = records;
   const lastRecord = records[0];
   const hasOffDayRecord = records.some((record) => record.status === "Off Day");
+
+  if (!loadingRecord && isWeekend) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Personal"
+          title="Attendance Check-in"
+          description="Status kehadiran trading session hari ini."
+        />
+        <div className="max-w-lg mx-auto">
+          <Card className="p-6 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full mx-auto mb-4 bg-muted">
+              <CalendarClock className="h-8 w-8 text-primary" />
+            </div>
+            <div className="text-xl font-bold mb-1">Libur Akhir Pekan</div>
+            <div className="text-sm text-muted-foreground">
+              Sabtu dan Minggu adalah libur reguler. Tidak perlu check-in dan kuota Off Day tidak
+              terpakai.
+            </div>
+          </Card>
+        </div>
+      </>
+    );
+  }
 
   if (!loadingRecord && ((isScheduledOff && records.length === 0) || hasOffDayRecord)) {
     return (

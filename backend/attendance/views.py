@@ -74,7 +74,8 @@ class AttendanceViewSet(StandardizedModelViewSet):
             traders = User.objects.filter(role='trader').count()
             present = att.filter(status='Present').count()
             late = att.filter(status='Late').count()
-            off_day = att.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+            is_weekend = self.service.is_weekend(today)
+            off_day = 0 if is_weekend else att.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
             broadcast_dashboard_stats({
                 'todaySignals': sigs.count(),
                 'executionRate': round((executed / total) * 100),
@@ -82,7 +83,8 @@ class AttendanceViewSet(StandardizedModelViewSet):
                     'present': present,
                     'late': late,
                     'offDay': off_day,
-                    'absent': max(traders - present - late - off_day, 0),
+                    'weekendOff': traders if is_weekend else 0,
+                    'absent': 0 if is_weekend else max(traders - present - late - off_day, 0),
                 },
             })
         except Exception:
@@ -104,6 +106,7 @@ class AttendanceViewSet(StandardizedModelViewSet):
             'records': record_data,
             'available_shifts': [AttendanceShiftSerializer(shift).data for shift in shifts],
             'off_day_quota': self.service.get_off_day_quota(request.user),
+            'is_weekend': self.service.is_weekend(timezone.localdate()),
             'is_scheduled_off': (
                 isinstance(schedule, AttendanceScheduleEntry)
                 and schedule.assignment_type == AttendanceScheduleEntry.ASSIGNMENT_TYPE_OFF
@@ -126,13 +129,15 @@ class AttendanceViewSet(StandardizedModelViewSet):
             traders = User.objects.filter(role='trader').count()
             present = today_records.filter(status='Present').count()
             late = today_records.filter(status='Late').count()
-            off_day = today_records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+            is_weekend = self.service.is_weekend(today)
+            off_day = 0 if is_weekend else today_records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
             broadcast_dashboard_stats({
                 'attendance': {
                     'present': present,
                     'late': late,
                     'offDay': off_day,
-                    'absent': max(traders - present - late - off_day, 0),
+                    'weekendOff': traders if is_weekend else 0,
+                    'absent': 0 if is_weekend else max(traders - present - late - off_day, 0),
                 },
             })
         except Exception:
@@ -174,6 +179,8 @@ class AttendanceViewSet(StandardizedModelViewSet):
             'present': summary['present'],
             'late': summary['late'],
             'offDay': summary['offDay'],
+            'weekendOff': summary['weekendOff'],
+            'isWeekend': summary['isWeekend'],
             'absent': summary['absent'],
             'records': AttendanceSerializer(summary['records'], many=True, context={'request': request}).data,
         })

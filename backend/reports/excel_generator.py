@@ -122,6 +122,7 @@ def generate_attendance_xlsx(data: dict) -> bytes:
                f"Period: {data['start']} to {data['end']}", cols)
 
     kpis = [('Present', data['present']), ('Late', data['late']),
+            ('Off Day', data['offDay']), ('Weekend Off', data['weekendOff']),
             ('Absent', data['absent']), ('Rate', f"{data['attendanceRate']}%")]
     for i, (l, v) in enumerate(kpis, start=1):
         ws.cell(row=3, column=i, value=l).font = Font(bold=True, size=8, color='64748b')

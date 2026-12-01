@@ -225,11 +225,28 @@ function ReportsPage() {
           </TabsContent>
 
           <TabsContent value="attendance">
-            <div className="grid gap-4 md:grid-cols-4 mb-4">
+            <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6 mb-4">
               {[
                 { label: "Present", value: attendance?.present ?? 0, tone: "success", icon: CheckCircle2 },
                 { label: "Late", value: attendance?.late ?? 0, tone: "warning", icon: Clock },
-                { label: "Absent", value: attendance?.absent ?? 0, tone: "destructive", icon: XCircle },
+                {
+                  label: "Off Day",
+                  value: attendance?.offDay ?? 0,
+                  tone: "primary",
+                  icon: CalendarClock,
+                },
+                {
+                  label: "Weekend Off",
+                  value: attendance?.weekendOff ?? 0,
+                  tone: "primary",
+                  icon: Calendar,
+                },
+                {
+                  label: "Absent",
+                  value: attendance?.absent ?? 0,
+                  tone: "destructive",
+                  icon: XCircle,
+                },
                 { label: "Attendance Rate", value: `${attendance?.attendanceRate ?? 0}%`, tone: "primary", icon: Calendar },
               ].map((item) => {
                 const Icon = item.icon;

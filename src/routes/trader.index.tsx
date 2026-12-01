@@ -292,20 +292,24 @@ function TraderDashboard() {
               className={`gap-1.5 ${
                 dashboard?.attendance === "Off Day"
                   ? "bg-muted text-foreground border-border"
-                  : dashboard?.attendance === "Late"
-                    ? "bg-warning/10 text-warning border-warning/20"
-                    : dashboard?.attendance === "Absent"
-                      ? "bg-destructive/10 text-destructive border-destructive/20"
-                      : "bg-success/10 text-success border-success/20"
+                  : dashboard?.attendance === "Weekend Off"
+                    ? "bg-muted/50 text-muted-foreground border-border"
+                    : dashboard?.attendance === "Late"
+                      ? "bg-warning/10 text-warning border-warning/20"
+                      : dashboard?.attendance === "Absent"
+                        ? "bg-destructive/10 text-destructive border-destructive/20"
+                        : "bg-success/10 text-success border-success/20"
               }`}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
               {dashboard?.attendance ?? "Absent"}
             </Badge>
-            <Button size="sm" className="gradient-primary text-primary-foreground">
-              <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
-              Check-in Selfie
-            </Button>
+            {dashboard?.attendance !== "Weekend Off" && (
+              <Button size="sm" className="gradient-primary text-primary-foreground">
+                <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
+                Check-in Selfie
+              </Button>
+            )}
           </>
         }
       />
@@ -317,9 +321,11 @@ function TraderDashboard() {
           hint={
             dashboard?.attendance === "Off Day"
               ? "Libur hari ini"
-              : dashboard?.attendance === "Present" || dashboard?.attendance === "Late"
-                ? "Checked in"
-                : "No check-in"
+              : dashboard?.attendance === "Weekend Off"
+                ? "Libur reguler Sabtu/Minggu"
+                : dashboard?.attendance === "Present" || dashboard?.attendance === "Late"
+                  ? "Checked in"
+                  : "No check-in"
           }
           icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />}
           accent="success"

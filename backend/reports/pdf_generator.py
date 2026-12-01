@@ -137,6 +137,8 @@ def generate_attendance_pdf(data: dict) -> bytes:
     story.append(_kpi_table([
         ('Present',          str(data['present'])),
         ('Late',             str(data['late'])),
+        ('Off Day',          str(data['offDay'])),
+        ('Weekend Off',      str(data['weekendOff'])),
         ('Absent',           str(data['absent'])),
         ('Attendance Rate',  f"{data['attendanceRate']}%"),
         ('Total Traders',    str(data['totalTraders'])),
@@ -274,6 +276,7 @@ def generate_session_pdf(data: dict) -> bytes:
     story.append(_kpi_table([
         ('Present', str(att['present'])),
         ('Late',    str(att['late'])),
+        ('Weekend Off', str(att['weekendOff'])),
         ('Absent',  str(att['absent'])),
         ('Rate',    f"{att['attendanceRate']}%"),
     ], s))

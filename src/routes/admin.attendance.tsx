@@ -59,6 +59,8 @@ interface Summary {
   present: number;
   late: number;
   offDay: number;
+  weekendOff: number;
+  isWeekend: boolean;
   absent: number;
   records: AttendanceRecord[];
 }
@@ -121,14 +123,15 @@ function AttendancePage() {
         : [...prev.records, rec];
       const present = records.filter((r) => r.status === "Present").length;
       const late = records.filter((r) => r.status === "Late").length;
-      const offDay = records.filter((r) => r.status === "Off Day").length;
+      const offDay = prev.isWeekend ? 0 : records.filter((r) => r.status === "Off Day").length;
       return {
         ...prev,
         records,
         present,
         late,
         offDay,
-        absent: Math.max(prev.totalTraders - present - late - offDay, 0),
+        weekendOff: prev.isWeekend ? prev.totalTraders : 0,
+        absent: prev.isWeekend ? 0 : Math.max(prev.totalTraders - present - late - offDay, 0),
       };
     });
   });
@@ -153,14 +156,15 @@ function AttendancePage() {
         const records = prev.records.map((r) => (r.id === selected.id ? updated : r));
         const present = records.filter((r) => r.status === "Present").length;
         const late = records.filter((r) => r.status === "Late").length;
-        const offDay = records.filter((r) => r.status === "Off Day").length;
+        const offDay = prev.isWeekend ? 0 : records.filter((r) => r.status === "Off Day").length;
         return {
           ...prev,
           records,
           present,
           late,
           offDay,
-          absent: Math.max(prev.totalTraders - present - late - offDay, 0),
+          weekendOff: prev.isWeekend ? prev.totalTraders : 0,
+          absent: prev.isWeekend ? 0 : Math.max(prev.totalTraders - present - late - offDay, 0),
         };
       });
       toast.success(`Attendance ${updated.user.name} → ${updated.status}`);
@@ -194,12 +198,45 @@ function AttendancePage() {
       />
 
       {/* KPI */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 mb-6">
-        <StatCard label="Present"  value={summary?.present ?? 0}       icon={<CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />} accent="success" />
-        <StatCard label="Late"     value={summary?.late ?? 0}           icon={<Clock className="h-4 w-4 sm:h-5 sm:w-5" />}       accent="warning" />
-        <StatCard label="Off Day"  value={summary?.offDay ?? 0}         icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="info" />
-        <StatCard label="Absent"   value={summary?.absent ?? 0}         icon={<XCircle className="h-4 w-4 sm:h-5 sm:w-5" />}     accent="destructive" />
-        <StatCard label="Total"    value={summary?.totalTraders ?? 0}   hint="Registered traders" icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="primary" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 mb-6">
+        <StatCard
+          label="Present"
+          value={summary?.present ?? 0}
+          icon={<CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="success"
+        />
+        <StatCard
+          label="Late"
+          value={summary?.late ?? 0}
+          icon={<Clock className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="warning"
+        />
+        <StatCard
+          label="Off Day"
+          value={summary?.offDay ?? 0}
+          icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="info"
+        />
+        <StatCard
+          label="Weekend Off"
+          value={summary?.weekendOff ?? 0}
+          hint="Libur reguler Sabtu/Minggu"
+          icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="info"
+        />
+        <StatCard
+          label="Absent"
+          value={summary?.absent ?? 0}
+          icon={<XCircle className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="destructive"
+        />
+        <StatCard
+          label="Total"
+          value={summary?.totalTraders ?? 0}
+          hint="Registered traders"
+          icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />}
+          accent="primary"
+        />
       </div>
 
       <Card className="p-0 overflow-hidden">
@@ -285,7 +322,11 @@ function AttendancePage() {
                   </tr>
                 ))}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={9} className="p-8 text-center text-sm text-muted-foreground">Tidak ada data check-in untuk tanggal ini.</td></tr>
+                  <tr><td colSpan={9} className="p-8 text-center text-sm text-muted-foreground">
+                    {summary?.isWeekend
+                      ? "Libur akhir pekan — trader tidak diharapkan check-in."
+                      : "Tidak ada data check-in untuk tanggal ini."}
+                  </td></tr>
                 )}
               </tbody>
             </table>

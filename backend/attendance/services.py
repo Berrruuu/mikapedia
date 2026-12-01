@@ -19,6 +19,12 @@ class AttendanceService:
     def __init__(self, repository: AttendanceRepository | None = None):
         self.repository = repository or AttendanceRepository()
 
+    @staticmethod
+    def is_weekend(day):
+        if isinstance(day, str):
+            day = datetime.strptime(day, '%Y-%m-%d').date()
+        return day.weekday() >= 5
+
     def get_queryset_for_user(self, user):
         return self.repository.get_queryset_for_user(user)
 
@@ -36,7 +42,7 @@ class AttendanceService:
             date__gte=month_start,
             date__lt=next_month,
             status=AttendanceRecord.STATUS_OFF_DAY,
-        ).count()
+        ).exclude(date__week_day__in=[1, 7]).count()
         return {
             'used': used,
             'limit': self.OFF_DAY_MONTHLY_LIMIT,
@@ -48,6 +54,9 @@ class AttendanceService:
             raise ValidationError('Only traders can mark an Off Day.')
 
         today = timezone.localdate()
+        if self.is_weekend(today):
+            raise ValidationError('Weekends are regular days off; Off Day can only be used on weekdays.')
+
         with transaction.atomic():
             locked_user = User.objects.select_for_update().get(pk=user.pk)
             schedule = self.get_schedule_for_user(locked_user, today)
@@ -206,6 +215,9 @@ class AttendanceService:
 
     def check_in(self, user, data: dict, files: dict | None = None, meta: dict | None = None):
         today = timezone.localdate()
+        if self.is_weekend(today):
+            raise ValidationError('Attendance check-in is closed on weekends.')
+
         if AttendanceRecord.objects.filter(
             user=user,
             date=today,
@@ -296,6 +308,8 @@ class AttendanceService:
     def validate_record(self, record, status: str, admin_note: str, validator: User):
         if status not in dict(AttendanceRecord.STATUS_CHOICES):
             raise ValidationError('Invalid status.')
+        if status == AttendanceRecord.STATUS_OFF_DAY and self.is_weekend(record.date):
+            raise ValidationError('Off Day can only be used on weekdays.')
         updated = self.repository.update_validation(record, status, admin_note, validator)
         try:
             create_audit(actor=validator, action='attendance.validate', category='attendance', severity='info', target=updated, before=None, after=updated, metadata={'admin_note': admin_note})
@@ -306,16 +320,19 @@ class AttendanceService:
     def summary(self, day):
         records = self.repository.summary(day)
         total_traders = User.objects.filter(role='trader').count()
+        is_weekend = self.is_weekend(day)
         present = records.filter(status='Present').count()
         late = records.filter(status='Late').count()
-        off_day = records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+        off_day = 0 if is_weekend else records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
         return {
             'date': day,
             'totalTraders': total_traders,
             'present': present,
             'late': late,
             'offDay': off_day,
-            'absent': max(total_traders - present - late - off_day, 0),
+            'weekendOff': total_traders if is_weekend else 0,
+            'isWeekend': is_weekend,
+            'absent': 0 if is_weekend else max(total_traders - present - late - off_day, 0),
             'records': records,
         }
 

@@ -141,7 +141,7 @@ class AttendanceOffDayTests(TestCase):
 
     def test_off_day_limit_is_three_per_calendar_month(self):
         today = date(2026, 7, 10)
-        for day in (date(2026, 7, 1), date(2026, 7, 3), date(2026, 7, 5)):
+        for day in (date(2026, 7, 1), date(2026, 7, 3), date(2026, 7, 6)):
             AttendanceRecord.objects.create(
                 user=self.trader,
                 date=day,
@@ -172,3 +172,30 @@ class AttendanceOffDayTests(TestCase):
 
             with self.assertRaises(ValidationError):
                 self.service.check_in(self.trader, {})
+
+    def test_weekends_are_regular_holidays_and_do_not_use_off_day_quota(self):
+        AttendanceRecord.objects.create(
+            user=self.trader,
+            date=date(2026, 7, 11),
+            status=AttendanceRecord.STATUS_OFF_DAY,
+        )
+
+        for day in (date(2026, 7, 11), date(2026, 7, 12)):
+            with self.subTest(day=day), patch('attendance.services.timezone.localdate', return_value=day):
+                summary = self.service.summary(day.isoformat())
+                self.assertTrue(summary['isWeekend'])
+                self.assertEqual(summary['weekendOff'], 1)
+                self.assertEqual(summary['absent'], 0)
+
+                with self.assertRaises(ValidationError):
+                    self.service.check_in(self.trader, {})
+                with self.assertRaises(ValidationError):
+                    self.service.mark_off_day(self.trader)
+
+        self.assertEqual(self.service.get_off_day_quota(self.trader)['remaining'], 3)
+
+    def test_weekday_without_attendance_is_absent(self):
+        summary = self.service.summary(date(2026, 7, 10).isoformat())
+        self.assertFalse(summary['isWeekend'])
+        self.assertEqual(summary['weekendOff'], 0)
+        self.assertEqual(summary['absent'], 1)

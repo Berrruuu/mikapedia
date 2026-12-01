@@ -143,11 +143,20 @@ def get_attendance_report(period: str = 'daily', ref_date: date = None) -> dict:
 
     traders = User.objects.filter(role='trader').count()
     total_days = (end - start).days + 1
-    expected = traders * total_days
+    working_days = sum(
+        1 for offset in range(total_days)
+        if (start + timedelta(days=offset)).weekday() < 5
+    )
+    weekend_days = total_days - working_days
+    expected = traders * working_days
 
     present = records_qs.filter(status='Present').count()
     late = records_qs.filter(status='Late').count()
-    absent = max(expected - present - late, 0)
+    off_day = records_qs.filter(status=AttendanceRecord.STATUS_OFF_DAY).exclude(
+        date__week_day__in=[1, 7]
+    ).count()
+    absent = max(expected - present - late - off_day, 0)
+    required_attendance = max(expected - off_day, 0)
 
     # Build annotated records with session_type (original|cover|off) and covers info
     annotated = []
@@ -193,11 +202,14 @@ def get_attendance_report(period: str = 'daily', ref_date: date = None) -> dict:
         'end': str(end),
         'totalTraders': traders,
         'totalDays': total_days,
+        'workingDays': working_days,
         'expected': expected,
         'present': present,
         'late': late,
+        'offDay': off_day,
+        'weekendOff': traders * weekend_days,
         'absent': absent,
-        'attendanceRate': round(((present + late) / expected) * 100, 1) if expected > 0 else 0,
+        'attendanceRate': round(((present + late) / required_attendance) * 100, 1) if required_attendance > 0 else 0,
         'records': annotated,
     }
 
