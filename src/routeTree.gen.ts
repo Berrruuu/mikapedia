@@ -35,6 +35,9 @@ import { Route as TraderMt5RouteImport } from './routes/trader.mt5'
 import { Route as TraderProfileRouteImport } from './routes/trader.profile'
 import { Route as TraderReportRouteImport } from './routes/trader.report'
 import { Route as TraderSignalsRouteImport } from './routes/trader.signals'
+import { Route as AdminMt5IndexRouteImport } from './routes/admin.mt5.index'
+import { Route as AdminMt5DemoRouteImport } from './routes/admin.mt5.demo'
+import { Route as AdminMt5RealRouteImport } from './routes/admin.mt5.real'
 import { Route as AdminSignalsIndexRouteImport } from './routes/admin.signals.index'
 import { Route as AdminSignalsIdRouteImport } from './routes/admin.signals.$id'
 
@@ -168,6 +171,21 @@ const TraderSignalsRoute = TraderSignalsRouteImport.update({
   path: '/signals',
   getParentRoute: () => TraderRoute,
 } as any)
+const AdminMt5IndexRoute = AdminMt5IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminMt5Route,
+} as any)
+const AdminMt5DemoRoute = AdminMt5DemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
+  getParentRoute: () => AdminMt5Route,
+} as any)
+const AdminMt5RealRoute = AdminMt5RealRouteImport.update({
+  id: '/real',
+  path: '/real',
+  getParentRoute: () => AdminMt5Route,
+} as any)
 const AdminSignalsIndexRoute = AdminSignalsIndexRouteImport.update({
   id: '/signals/',
   path: '/signals/',
@@ -190,7 +208,7 @@ export interface FileRoutesByFullPath {
   '/admin/chart': typeof AdminChartRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/leaderboard': typeof AdminLeaderboardRoute
-  '/admin/mt5': typeof AdminMt5Route
+  '/admin/mt5': typeof AdminMt5RouteWithChildren
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -206,7 +224,10 @@ export interface FileRoutesByFullPath {
   '/trader/signals': typeof TraderSignalsRoute
   '/admin/': typeof AdminIndexRoute
   '/trader/': typeof TraderIndexRoute
+  '/admin/mt5/demo': typeof AdminMt5DemoRoute
+  '/admin/mt5/real': typeof AdminMt5RealRoute
   '/admin/signals/$id': typeof AdminSignalsIdRoute
+  '/admin/mt5/': typeof AdminMt5IndexRoute
   '/admin/signals/': typeof AdminSignalsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -218,7 +239,6 @@ export interface FileRoutesByTo {
   '/admin/chart': typeof AdminChartRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/leaderboard': typeof AdminLeaderboardRoute
-  '/admin/mt5': typeof AdminMt5Route
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -234,7 +254,10 @@ export interface FileRoutesByTo {
   '/trader/signals': typeof TraderSignalsRoute
   '/admin': typeof AdminIndexRoute
   '/trader': typeof TraderIndexRoute
+  '/admin/mt5/demo': typeof AdminMt5DemoRoute
+  '/admin/mt5/real': typeof AdminMt5RealRoute
   '/admin/signals/$id': typeof AdminSignalsIdRoute
+  '/admin/mt5': typeof AdminMt5IndexRoute
   '/admin/signals': typeof AdminSignalsIndexRoute
 }
 export interface FileRoutesById {
@@ -249,7 +272,7 @@ export interface FileRoutesById {
   '/admin/chart': typeof AdminChartRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/leaderboard': typeof AdminLeaderboardRoute
-  '/admin/mt5': typeof AdminMt5Route
+  '/admin/mt5': typeof AdminMt5RouteWithChildren
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -265,7 +288,10 @@ export interface FileRoutesById {
   '/trader/signals': typeof TraderSignalsRoute
   '/admin/': typeof AdminIndexRoute
   '/trader/': typeof TraderIndexRoute
+  '/admin/mt5/demo': typeof AdminMt5DemoRoute
+  '/admin/mt5/real': typeof AdminMt5RealRoute
   '/admin/signals/$id': typeof AdminSignalsIdRoute
+  '/admin/mt5/': typeof AdminMt5IndexRoute
   '/admin/signals/': typeof AdminSignalsIndexRoute
 }
 export interface FileRouteTypes {
@@ -297,7 +323,10 @@ export interface FileRouteTypes {
     | '/trader/signals'
     | '/admin/'
     | '/trader/'
+    | '/admin/mt5/demo'
+    | '/admin/mt5/real'
     | '/admin/signals/$id'
+    | '/admin/mt5/'
     | '/admin/signals/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -309,7 +338,6 @@ export interface FileRouteTypes {
     | '/admin/chart'
     | '/admin/compliance'
     | '/admin/leaderboard'
-    | '/admin/mt5'
     | '/admin/notifications'
     | '/admin/reports'
     | '/admin/settings'
@@ -325,7 +353,10 @@ export interface FileRouteTypes {
     | '/trader/signals'
     | '/admin'
     | '/trader'
+    | '/admin/mt5/demo'
+    | '/admin/mt5/real'
     | '/admin/signals/$id'
+    | '/admin/mt5'
     | '/admin/signals'
   id:
     | '__root__'
@@ -355,7 +386,10 @@ export interface FileRouteTypes {
     | '/trader/signals'
     | '/admin/'
     | '/trader/'
+    | '/admin/mt5/demo'
+    | '/admin/mt5/real'
     | '/admin/signals/$id'
+    | '/admin/mt5/'
     | '/admin/signals/'
   fileRoutesById: FileRoutesById
 }
@@ -550,6 +584,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TraderSignalsRouteImport
       parentRoute: typeof TraderRoute
     }
+    '/admin/mt5/': {
+      id: '/admin/mt5/'
+      path: '/'
+      fullPath: '/admin/mt5/'
+      preLoaderRoute: typeof AdminMt5IndexRouteImport
+      parentRoute: typeof AdminMt5Route
+    }
+    '/admin/mt5/demo': {
+      id: '/admin/mt5/demo'
+      path: '/demo'
+      fullPath: '/admin/mt5/demo'
+      preLoaderRoute: typeof AdminMt5DemoRouteImport
+      parentRoute: typeof AdminMt5Route
+    }
+    '/admin/mt5/real': {
+      id: '/admin/mt5/real'
+      path: '/real'
+      fullPath: '/admin/mt5/real'
+      preLoaderRoute: typeof AdminMt5RealRouteImport
+      parentRoute: typeof AdminMt5Route
+    }
     '/admin/signals/': {
       id: '/admin/signals/'
       path: '/signals'
@@ -567,6 +622,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminMt5RouteChildren {
+  AdminMt5DemoRoute: typeof AdminMt5DemoRoute
+  AdminMt5RealRoute: typeof AdminMt5RealRoute
+  AdminMt5IndexRoute: typeof AdminMt5IndexRoute
+}
+
+const AdminMt5RouteChildren: AdminMt5RouteChildren = {
+  AdminMt5DemoRoute: AdminMt5DemoRoute,
+  AdminMt5RealRoute: AdminMt5RealRoute,
+  AdminMt5IndexRoute: AdminMt5IndexRoute,
+}
+
+const AdminMt5RouteWithChildren = AdminMt5Route._addFileChildren(
+  AdminMt5RouteChildren,
+)
+
 interface AdminRouteChildren {
   AdminAttendanceRoute: typeof AdminAttendanceRoute
   AdminAuditRoute: typeof AdminAuditRoute
@@ -574,7 +645,7 @@ interface AdminRouteChildren {
   AdminChartRoute: typeof AdminChartRoute
   AdminComplianceRoute: typeof AdminComplianceRoute
   AdminLeaderboardRoute: typeof AdminLeaderboardRoute
-  AdminMt5Route: typeof AdminMt5Route
+  AdminMt5Route: typeof AdminMt5RouteWithChildren
   AdminNotificationsRoute: typeof AdminNotificationsRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -592,7 +663,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminChartRoute: AdminChartRoute,
   AdminComplianceRoute: AdminComplianceRoute,
   AdminLeaderboardRoute: AdminLeaderboardRoute,
-  AdminMt5Route: AdminMt5Route,
+  AdminMt5Route: AdminMt5RouteWithChildren,
   AdminNotificationsRoute: AdminNotificationsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminSettingsRoute: AdminSettingsRoute,

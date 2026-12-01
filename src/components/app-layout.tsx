@@ -52,6 +52,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  children?: { to: string; label: string }[];
 }
 
 const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
@@ -69,7 +70,15 @@ const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/admin/traders", label: "Traders", icon: Users },
       { to: "/admin/attendance", label: "Attendance", icon: CalendarClock },
-      { to: "/admin/mt5", label: "MT5 Monitoring", icon: HardDriveDownload },
+      {
+        to: "/admin/mt5",
+        label: "MT5 Monitoring",
+        icon: HardDriveDownload,
+        children: [
+          { to: "/admin/mt5/real", label: "Akun Real" },
+          { to: "/admin/mt5/demo", label: "Akun Demo" },
+        ],
+      },
       { to: "/admin/backtest", label: "Backtest Tools", icon: LineChart },
       { to: "/admin/leaderboard", label: "Leaderboard", icon: Trophy },
     ],
@@ -195,6 +204,33 @@ export function AppLayout({ role, children }: { role: Role; children: ReactNode 
             return (
               <li key={item.to}>
                 {closeOnNavigate ? <SheetClose asChild>{link}</SheetClose> : link}
+                {active && item.children && (
+                  <ul className="ml-7 mt-1 space-y-0.5 border-l border-sidebar-border pl-2">
+                    {item.children.map((child) => {
+                      const childActive = location.pathname === child.to;
+                      const childLink = (
+                        <Link
+                          to={child.to}
+                          onClick={() => {
+                            if (closeOnNavigate) setMobileNavOpen(false);
+                          }}
+                          className={`block rounded-md px-3 py-1.5 text-xs transition-colors ${
+                            childActive
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                          }`}
+                        >
+                          {child.label}
+                        </Link>
+                      );
+                      return (
+                        <li key={child.to}>
+                          {closeOnNavigate ? <SheetClose asChild>{childLink}</SheetClose> : childLink}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </li>
             );
           })}
