@@ -152,6 +152,10 @@ function MT5Page() {
 
   // Show all open positions (don't filter by date)
   const filteredAccounts = accounts;
+  const accountGroups = [
+    { label: "Akun Real", isDemo: false, accounts: filteredAccounts.filter((account) => !account.isDemo) },
+    { label: "Akun Demo", isDemo: true, accounts: filteredAccounts.filter((account) => account.isDemo) },
+  ];
 
   // Download trading history for a trader
   const handleDownloadHistory = async (accountId: number, userName: string) => {
@@ -318,8 +322,20 @@ function MT5Page() {
       {loading ? (
         <div className="p-12 text-center text-sm text-muted-foreground">Loading accounts…</div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredAccounts.map((a) => (
+        <div className="space-y-6">
+          {accountGroups.map((group) => (
+            <section key={group.label}>
+              <div className="mb-3 flex items-center gap-2">
+                <h2 className="text-sm font-semibold">{group.label}</h2>
+                <Badge variant="outline">{group.accounts.length}</Badge>
+              </div>
+              {group.accounts.length === 0 ? (
+                <Card className="p-6 text-sm text-muted-foreground">
+                  Belum ada akun {group.isDemo ? "demo" : "real"}.
+                </Card>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {group.accounts.map((a) => (
             <Card key={a.id} className="overflow-hidden">
               <div className="p-4">
                 {/* Header */}
@@ -451,6 +467,10 @@ function MT5Page() {
                 </>
               )}
             </Card>
+                  ))}
+                </div>
+              )}
+            </section>
           ))}
         </div>
       )}
