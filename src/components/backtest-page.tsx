@@ -181,7 +181,6 @@ export function BacktestPage() {
       });
       const updated = await backtestApi.get(selectedId);
       setDetail(updated);
-      setTradeDate(localDateTimeValue());
       setPips("");
       toast.success("Trade ditambahkan ke jurnal.");
     } catch (error) {
@@ -406,7 +405,13 @@ export function BacktestPage() {
             <StatCard
               label="Max Drawdown"
               value={money(metrics?.maxDrawdown ?? 0, selectedJournal?.currency ?? "USD")}
-              hint={`${metrics?.maxDrawdownPercent ?? 0}% dari balance puncak`}
+              hint={`${metrics?.maxDrawdownPercent ?? 0}% dari balance puncak · ${
+                metrics?.maxDrawdownDate
+                  ? `terjadi pada ${new Date(metrics.maxDrawdownDate).toLocaleDateString("id-ID", {
+                      timeZone: "Asia/Jakarta",
+                    })}`
+                  : "belum terjadi"
+              }`}
               icon={<TrendingDown className="h-4 w-4" />}
               accent="destructive"
             />

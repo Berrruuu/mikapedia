@@ -1,5 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
+from django.utils import timezone
+
 
 def calculate_trade_net_pl(pips, lot_size, pip_value_usd_per_lot):
     with localcontext() as context:
@@ -15,6 +17,7 @@ def calculate_backtest_metrics(journal):
     balance = starting_balance
     peak_balance = starting_balance
     max_drawdown = Decimal('0')
+    max_drawdown_date = None
     max_drawdown_percent = Decimal('0')
     gross_profit = Decimal('0')
     gross_loss = Decimal('0')
@@ -39,7 +42,9 @@ def calculate_backtest_metrics(journal):
 
         peak_balance = max(peak_balance, balance)
         drawdown = peak_balance - balance
-        max_drawdown = max(max_drawdown, drawdown)
+        if drawdown > max_drawdown:
+            max_drawdown = drawdown
+            max_drawdown_date = timezone.localtime(trade.trade_date).date().isoformat()
         if peak_balance > 0:
             max_drawdown_percent = max(
                 max_drawdown_percent,
@@ -58,6 +63,7 @@ def calculate_backtest_metrics(journal):
         'netProfit': float(balance - starting_balance),
         'endingBalance': float(balance),
         'maxDrawdown': float(max_drawdown),
+        'maxDrawdownDate': max_drawdown_date,
         'maxDrawdownPercent': round(float(max_drawdown_percent), 2),
         'maxConsecutiveLosses': max_loss_streak,
     }

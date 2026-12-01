@@ -478,6 +478,7 @@ class BacktestJournalApiTests(APITestCase):
         self.assertEqual(response.data['metrics']['grossLoss'], 200.0)
         self.assertEqual(response.data['metrics']['netProfit'], -150.0)
         self.assertEqual(response.data['metrics']['maxDrawdown'], 150.0)
+        self.assertEqual(response.data['metrics']['maxDrawdownDate'], '2026-11-04')
         self.assertEqual(response.data['metrics']['maxDrawdownPercent'], 15.0)
         self.assertEqual(response.data['metrics']['maxConsecutiveLosses'], 2)
         self.assertEqual(

@@ -588,6 +588,7 @@ export interface BacktestMetrics {
   netProfit: number;
   endingBalance: number;
   maxDrawdown: number;
+  maxDrawdownDate: string | null;
   maxDrawdownPercent: number;
   maxConsecutiveLosses: number;
 }
