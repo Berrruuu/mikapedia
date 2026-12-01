@@ -13,6 +13,19 @@ def _time_matches_shift(signal_time, shift):
     return signal_time >= shift.start_time or signal_time <= shift.end_time
 
 
+def trader_has_scheduled_session(user, session_date, event_time):
+    shifts = AttendanceService().get_schedule_shifts_for_user(user, session_date)
+    return any(_time_matches_shift(event_time, shift) for shift in shifts)
+
+
+def trader_events_share_scheduled_shift(user, session_date, first_time, second_time):
+    shifts = AttendanceService().get_schedule_shifts_for_user(user, session_date)
+    return any(
+        _time_matches_shift(first_time, shift) and _time_matches_shift(second_time, shift)
+        for shift in shifts
+    )
+
+
 def signal_visible_to_trader(signal, user):
     if getattr(user, 'role', None) in ('owner', 'admin'):
         return True
@@ -20,9 +33,12 @@ def signal_visible_to_trader(signal, user):
     profile = getattr(user, 'trader_profile', None)
     if profile is None or profile.allowed_timeframe != signal.timeframe:
         return False
+    if signal.assigned_to_id and signal.assigned_to_id != user.pk:
+        return False
+    if signal.trader_profile_id and signal.trader_profile_id != profile.pk:
+        return False
 
-    shifts = AttendanceService().get_schedule_shifts_for_user(user, signal.session_date)
-    return any(_time_matches_shift(signal.issued_at, shift) for shift in shifts)
+    return trader_has_scheduled_session(user, signal.session_date, signal.issued_at)
 
 
 class SignalRepository:
@@ -42,7 +58,13 @@ class SignalRepository:
             profile = getattr(request.user, 'trader_profile', None)
             if profile is None:
                 return qs.none()
-            qs = qs.filter(timeframe=profile.allowed_timeframe)
+            qs = qs.filter(
+                timeframe=profile.allowed_timeframe,
+            ).filter(
+                Q(assigned_to__isnull=True) | Q(assigned_to=request.user),
+            ).filter(
+                Q(trader_profile__isnull=True) | Q(trader_profile=profile),
+            )
 
             try:
                 schedule_date = date if isinstance(date, date_type) else date_type.fromisoformat(date)

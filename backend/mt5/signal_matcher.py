@@ -23,6 +23,8 @@ from typing import Optional
 
 from django.utils import timezone
 
+from signals.repositories import trader_events_share_scheduled_shift
+
 logger = logging.getLogger('mt5.signal_matcher')
 
 
@@ -52,6 +54,31 @@ def _price_in_entry_zone(price: float, signal) -> bool:
     # Allow ±0.5% tolerance
     tolerance = (high - low) * 0.5 + (high * 0.005)
     return (low - tolerance) <= price <= (high + tolerance)
+
+
+def _trade_time_matches_signal_shift(event_time, signal, user) -> bool:
+    if not event_time:
+        return False
+    if isinstance(event_time, str):
+        try:
+            event_time = datetime.fromisoformat(event_time.replace('Z', '+00:00'))
+        except ValueError:
+            return False
+    if not isinstance(event_time, datetime):
+        return False
+    if timezone.is_naive(event_time):
+        event_time = timezone.make_aware(event_time, timezone.get_current_timezone())
+
+    opened_at = timezone.localtime(event_time)
+    return (
+        opened_at.date() == signal.session_date
+        and trader_events_share_scheduled_shift(
+            user,
+            signal.session_date,
+            signal.issued_at,
+            opened_at.time(),
+        )
+    )
 
 
 def _classify_trade(position_or_deal: dict, signal, account_user) -> dict:
@@ -122,6 +149,7 @@ def match_account_to_signals(account) -> int:
     Returns number of signals matched/updated.
     """
     from signals.models import Signal
+    from signals.repositories import signal_visible_to_trader
     from mt5.models import MT5Position, MT5Deal, Trade
     from compliance.models import ComplianceResult
 
@@ -136,9 +164,13 @@ def match_account_to_signals(account) -> int:
         signal__isnull=False,
     ).exclude(
         pk__in=ComplianceResult.objects.filter(user=user).values('trade_id')
-    )
+    ).select_related('signal')
+    assigned_unevaluated_trades = [
+        trade for trade in unevaluated_trades
+        if signal_visible_to_trader(trade.signal, user)
+    ]
 
-    for trade in unevaluated_trades:
+    for trade in assigned_unevaluated_trades:
         try:
             from compliance.services import ComplianceService
             ComplianceService().sync_trade_to_compliance(trade)
@@ -148,17 +180,20 @@ def match_account_to_signals(account) -> int:
 
     # ── Step 2: Match new positions/deals from current sync ──────────────────
     # Get active signals for today (include Executed to catch re-evaluations)
-    active_signals = Signal.objects.filter(
-        session_date=today,
-        status__in=['Pending', 'Waiting', 'Executed'],
-    )
+    active_signals = [
+        signal for signal in Signal.objects.filter(
+            session_date=today,
+            status__in=['Pending', 'Waiting', 'Executed'],
+        )
+        if signal_visible_to_trader(signal, user)
+    ]
 
-    if not active_signals.exists():
+    if not active_signals:
         _mark_missed_signals(user, Signal.objects.filter(
             session_date=today,
             status__in=['Pending', 'Waiting'],
         ))
-        return unevaluated_trades.count()
+        return len(assigned_unevaluated_trades)
 
     # Get this account's positions and recent deals
     positions = list(account.positions.values(
@@ -181,12 +216,14 @@ def match_account_to_signals(account) -> int:
         matched_positions = [
             pos for pos in positions
             if _normalize_symbol(pos['symbol']) == signal_pair
+            and _trade_time_matches_signal_shift(pos.get('time_open'), signal, user)
         ]
 
         # Collect all matching deals for this signal
         matched_deals = [
             deal for deal in deals
             if _normalize_symbol(deal['symbol']) == signal_pair
+            and _trade_time_matches_signal_shift(deal.get('time'), signal, user)
         ]
 
         all_matching = matched_positions + matched_deals
@@ -254,18 +291,24 @@ def match_account_to_signals(account) -> int:
         # Full compliance evaluation with all positions (open + pending + cancelled)
         try:
             from compliance.services import ComplianceService
+            from compliance.services import compliance_result_matches_assignment
             from compliance.violations import evaluate_three_positions
+            from compliance.models import ComplianceResult
             svc = ComplianceService()
 
             # Include ALL statuses — pending orders, open positions, cancelled orders
-            all_signal_trades = list(Trade.objects.filter(
-                user=user,
-                signal=signal,
-            ))
+            all_signal_trades = [
+                trade for trade in Trade.objects.filter(
+                    user=user,
+                    signal=signal,
+                ).select_related('signal')
+                if compliance_result_matches_assignment(
+                    ComplianceResult(user=user, signal=signal, trade=trade),
+                    user,
+                )
+            ]
             report = evaluate_three_positions(all_signal_trades, signal)
 
-            from compliance.models import ComplianceResult
-            
             # Determine primary trade: only use if not already linked to another compliance result
             primary_trade = None
             if all_signal_trades:
@@ -332,8 +375,13 @@ def _mark_missed_signals(user, active_signals):
     """
     now = timezone.localtime()
     current_time = now.time()
+    from signals.repositories import signal_visible_to_trader
+    from compliance.models import ComplianceResult
+    from compliance.services import ComplianceService, compliance_result_matches_assignment
 
     for signal in active_signals:
+        if not signal_visible_to_trader(signal, user):
+            continue
         if signal.status not in ('Pending', 'Waiting'):
             continue
         if not signal.max_entry_time:
@@ -341,14 +389,12 @@ def _mark_missed_signals(user, active_signals):
         if current_time <= signal.max_entry_time:
             continue  # still within entry window
 
-        from compliance.models import ComplianceResult
         existing = ComplianceResult.objects.filter(user=user, signal=signal).first()
-        if existing:
+        if existing and compliance_result_matches_assignment(existing, user):
             continue
 
         # Use the service which checks if limit orders were placed
         try:
-            from compliance.services import ComplianceService
             ComplianceService().create_missed_compliance(user, signal)
             logger.info('Signal #%s processed for user %s (missed or order not hit)', signal.id, user.email)
         except Exception:
@@ -374,8 +420,12 @@ def _detect_rogue_trades(account, today, active_signals) -> int:
     from mt5.models import Trade
     from compliance.models import ComplianceResult
     from compliance.services import ComplianceService
+    from signals.repositories import trader_has_scheduled_session
     
     user = account.user
+    profile = getattr(user, 'trader_profile', None)
+    if profile is None:
+        return 0
     
     # Get all positions from this account (today's positions)
     positions = list(account.positions.all())
@@ -400,6 +450,12 @@ def _detect_rogue_trades(account, today, active_signals) -> int:
     rogue_count = 0
     
     for pos in rogue_positions:
+        if pos.time_open is None:
+            continue
+        opened_at = timezone.localtime(pos.time_open)
+        if not trader_has_scheduled_session(user, opened_at.date(), opened_at.time()):
+            continue
+
         # Skip if we already created a rogue trade compliance for this ticket
         existing_rogue = ComplianceResult.objects.filter(
             user=user,

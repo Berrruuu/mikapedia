@@ -7,7 +7,7 @@ and notification dispatch.
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Optional
 
 from django.db import transaction
@@ -26,6 +26,57 @@ WARNING_THRESHOLD = 3   # → 'warning' level notification
 DANGER_THRESHOLD  = 5   # → 'danger' level notification + consider suspension
 
 
+def compliance_result_matches_assignment(result, user):
+    from signals.repositories import (
+        signal_visible_to_trader,
+        trader_events_share_scheduled_shift,
+        trader_has_scheduled_session,
+    )
+
+    if result.signal_id:
+        signal = result.signal
+        if not signal_visible_to_trader(signal, user):
+            return False
+        trade = result.trade
+        if trade is None or trade.open_time is None:
+            return True
+        opened_at = _local_datetime(trade.open_time)
+        if opened_at is None:
+            return False
+        return (
+            opened_at.date() == signal.session_date
+            and trader_events_share_scheduled_shift(
+                user,
+                signal.session_date,
+                signal.issued_at,
+                opened_at.time(),
+            )
+        )
+
+    profile = getattr(user, 'trader_profile', None)
+    trade = result.trade
+    if profile is None or trade is None or trade.open_time is None:
+        return False
+
+    opened_at = _local_datetime(trade.open_time)
+    if opened_at is None:
+        return False
+    return trader_has_scheduled_session(user, opened_at.date(), opened_at.time())
+
+
+def _local_datetime(value):
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if not isinstance(value, datetime):
+        return None
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value, timezone.get_current_timezone())
+    return timezone.localtime(value)
+
+
 class ComplianceService:
 
     # ── Main entry: called by signal_matcher and Celery task ─────────────────
@@ -38,16 +89,27 @@ class ComplianceService:
         signal = Signal.objects.filter(pk=trade.signal_id).first()
         if not signal:
             return None
+        if not compliance_result_matches_assignment(
+            ComplianceResult(user=trade.user, signal=signal, trade=trade),
+            trade.user,
+        ):
+            return None
 
         trader_profile = self._get_profile(trade)
 
         # Collect ALL trades for this user+signal (there should be up to 3)
         from mt5.models import Trade
-        all_trades = list(Trade.objects.filter(
-            user=trade.user,
-            signal=signal,
-            status__in=['open', 'closed'],
-        ))
+        all_trades = [
+            sibling for sibling in Trade.objects.filter(
+                user=trade.user,
+                signal=signal,
+                status__in=['open', 'closed'],
+            ).select_related('signal')
+            if compliance_result_matches_assignment(
+                ComplianceResult(user=trade.user, signal=signal, trade=sibling),
+                trade.user,
+            )
+        ]
 
         report = evaluate_three_positions(all_trades, signal)
 
@@ -75,7 +137,7 @@ class ComplianceService:
         self._post_evaluate(result, report)
         return result
 
-    def create_missed_compliance(self, user, signal) -> ComplianceResult:
+    def create_missed_compliance(self, user, signal) -> Optional[ComplianceResult]:
         """
         Mark a signal as Missed for a specific trader.
         Called only when trader did NOT place any orders at all.
@@ -83,14 +145,27 @@ class ComplianceService:
         """
         from mt5.models import Trade
 
+        if not compliance_result_matches_assignment(
+            ComplianceResult(user=user, signal=signal),
+            user,
+        ):
+            return None
+
         # Check if trader placed any limit orders for this signal
         placed_orders = Trade.objects.filter(
             user=user,
             signal=signal,
             order_type__in=['buy_limit', 'sell_limit', 'buy_stop', 'sell_stop'],
-        ).exists()
+        ).select_related('signal')
+        has_assigned_order = any(
+            compliance_result_matches_assignment(
+                ComplianceResult(user=user, signal=signal, trade=order),
+                user,
+            )
+            for order in placed_orders
+        )
 
-        if placed_orders:
+        if has_assigned_order:
             # Trader placed limit orders — not a violation even if not hit
             # Mark as "Pending" with score 100, no violations
             with transaction.atomic():
@@ -159,38 +234,42 @@ class ComplianceService:
         Note: 'Pending' status means trader placed limit orders that weren't hit.
         These are NOT violations — only count records where trade was executed or missed.
         """
-        from django.db.models import Avg, Count
         cutoff = timezone.now() - timedelta(days=30)
 
-        # All records in window
-        all_results = ComplianceResult.objects.filter(user=user, created_at__gte=cutoff)
-        total = all_results.count()
-        if total == 0:
-            return
+        all_results = list(
+            ComplianceResult.objects.filter(
+                user=user,
+                created_at__gte=cutoff,
+            ).select_related('signal', 'trade')
+        )
+        assigned_results = [
+            result for result in all_results
+            if compliance_result_matches_assignment(result, user)
+        ]
+        evaluated = [result for result in assigned_results if result.status != 'Pending']
+        eval_count = len(evaluated)
 
-        # Only evaluate records where trader had to act (exclude "Pending" = order not hit)
-        evaluated = all_results.exclude(status='Pending')
-        eval_count = evaluated.count()
+        executed = sum(
+            result.status in ['Compliant', 'Partial', 'Late Entry']
+            for result in evaluated
+        )
+        late = sum(result.status == 'Late Entry' for result in evaluated)
+        on_direction = sum(result.status != 'Wrong Direction' for result in evaluated)
 
-        if eval_count == 0:
-            return
-
-        avg_score    = evaluated.aggregate(Avg('score'))['score__avg'] or 0
-        executed     = evaluated.filter(status__in=['Compliant', 'Partial', 'Late Entry']).count()
-        late         = evaluated.filter(status='Late Entry').count()
-        on_direction = evaluated.exclude(status='Wrong Direction').count()
-
-        user.complianceScore  = round(avg_score, 1)
-        user.executionRate    = round((executed / eval_count) * 100, 1)
-        user.timingAccuracy   = round(((executed - late) / eval_count) * 100, 1) if eval_count else 0
-        user.entryAccuracy    = round((on_direction / eval_count) * 100, 1)
+        user.complianceScore = round(
+            sum(result.score for result in evaluated) / eval_count,
+            1,
+        ) if eval_count else 0
+        user.executionRate = round((executed / eval_count) * 100, 1) if eval_count else 0
+        user.timingAccuracy = round(((executed - late) / eval_count) * 100, 1) if eval_count else 0
+        user.entryAccuracy = round((on_direction / eval_count) * 100, 1) if eval_count else 0
         user.lateEntries      = late
         user.save(update_fields=[
             'complianceScore', 'executionRate', 'timingAccuracy',
             'entryAccuracy', 'lateEntries',
         ])
         logger.info('Updated scores for %s: compliance=%.1f execution=%.1f (evaluated %d/%d records)',
-                    user.email, user.complianceScore, user.executionRate, eval_count, total)
+                    user.email, user.complianceScore, user.executionRate, eval_count, len(assigned_results))
 
     def _issue_warnings(self, user, result: ComplianceResult, report: ViolationReport):
         """Create SOPWarning record and escalate if threshold reached."""
@@ -202,7 +281,15 @@ class ComplianceService:
 
         # Count violations in last 30 days
         cutoff = timezone.now() - timedelta(days=30)
-        recent_count = SOPWarning.objects.filter(user=user, created_at__gte=cutoff).count()
+        recent_warnings = SOPWarning.objects.filter(
+            user=user,
+            created_at__gte=cutoff,
+        ).select_related('compliance_result__signal', 'compliance_result__trade')
+        recent_count = sum(
+            compliance_result_matches_assignment(warning.compliance_result, user)
+            for warning in recent_warnings
+            if warning.compliance_result_id
+        )
         severity = 'danger' if recent_count >= WARNING_THRESHOLD else 'warning'
 
         # Use get_or_create with unique key: (user, compliance_result, violation_type)
@@ -317,12 +404,28 @@ class ComplianceService:
         processed = 0
 
         for user in traders:
+            if not compliance_result_matches_assignment(
+                ComplianceResult(user=user, signal=signal),
+                user,
+            ):
+                continue
+
             existing = ComplianceResult.objects.filter(user=user, signal=signal).first()
-            if existing:
+            if existing and compliance_result_matches_assignment(existing, user):
                 continue  # already evaluated
 
             # Check if they have a trade linked to this signal
-            trade = Trade.objects.filter(user=user, signal=signal).first()
+            trades = Trade.objects.filter(
+                user=user,
+                signal=signal,
+            ).select_related('signal')
+            trade = next((
+                candidate for candidate in trades
+                if compliance_result_matches_assignment(
+                    ComplianceResult(user=user, signal=signal, trade=candidate),
+                    user,
+                )
+            ), None)
             if trade:
                 self.sync_trade_to_compliance(trade)
             else:
