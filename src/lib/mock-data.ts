@@ -27,7 +27,7 @@ export interface Trader {
   avatar?: string;
   accountNumber: string;
   status: "online" | "offline" | "away";
-  attendance: "Present" | "Late" | "Absent";
+  attendance: "Present" | "Late" | "Absent" | "Off Day";
   balance: number;
   equity: number;
   floating: number;

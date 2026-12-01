@@ -46,7 +46,7 @@ type TraderRow = {
   id: string;
   name: string;
   email: string;
-  attendance: "Present" | "Late" | "Absent";
+  attendance: "Present" | "Late" | "Absent" | "Off Day";
   presence: string;
   status: string;
   accountNumber: string;
@@ -363,7 +363,9 @@ function TradersPage() {
                             ? "bg-success/10 text-success border-success/20"
                             : t.attendance === "Late"
                               ? "bg-warning/10 text-warning border-warning/20"
-                              : "bg-destructive/10 text-destructive border-destructive/20"
+                              : t.attendance === "Off Day"
+                                ? "bg-muted text-foreground border-border"
+                                : "bg-destructive/10 text-destructive border-destructive/20"
                         }
                       >
                         {t.attendance}

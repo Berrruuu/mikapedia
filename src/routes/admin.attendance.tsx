@@ -35,7 +35,7 @@ interface AttendanceRecord {
   id: number;
   user: AttendanceUser;
   date: string;
-  status: "Present" | "Late" | "Absent";
+  status: "Present" | "Late" | "Absent" | "Off Day";
   checkInTime: string | null;
   selfieUrl: string | null;
   gpsValid: boolean;
@@ -58,6 +58,7 @@ interface Summary {
   totalTraders: number;
   present: number;
   late: number;
+  offDay: number;
   absent: number;
   records: AttendanceRecord[];
 }
@@ -68,8 +69,9 @@ function initials(name: string) {
 
 const STATUS_TONE: Record<string, string> = {
   Present: "bg-success/10 text-success border-success/20",
-  Late:    "bg-warning/10 text-warning border-warning/20",
-  Absent:  "bg-destructive/10 text-destructive border-destructive/20",
+  Late: "bg-warning/10 text-warning border-warning/20",
+  Absent: "bg-destructive/10 text-destructive border-destructive/20",
+  "Off Day": "bg-muted text-foreground border-border",
 };
 
 function AttendancePage() {
@@ -81,7 +83,9 @@ function AttendancePage() {
   // Validate modal
   const [validateModal, setValidateModal] = useState(false);
   const [selected, setSelected]           = useState<AttendanceRecord | null>(null);
-  const [newStatus, setNewStatus]         = useState<"Present"|"Late"|"Absent">("Present");
+  const [newStatus, setNewStatus] = useState<
+    "Present" | "Late" | "Absent" | "Off Day"
+  >("Present");
   const [adminNote, setAdminNote]         = useState("");
   const [validating, setValidating]       = useState(false);
 
@@ -113,11 +117,19 @@ function AttendancePage() {
       if (!prev) return prev;
       const exists = prev.records.find((r) => r.id === rec.id);
       const records = exists
-        ? prev.records.map((r) => r.id === rec.id ? rec : r)
+        ? prev.records.map((r) => (r.id === rec.id ? rec : r))
         : [...prev.records, rec];
       const present = records.filter((r) => r.status === "Present").length;
-      const late    = records.filter((r) => r.status === "Late").length;
-      return { ...prev, records, present, late, absent: Math.max(prev.totalTraders - present - late, 0) };
+      const late = records.filter((r) => r.status === "Late").length;
+      const offDay = records.filter((r) => r.status === "Off Day").length;
+      return {
+        ...prev,
+        records,
+        present,
+        late,
+        offDay,
+        absent: Math.max(prev.totalTraders - present - late - offDay, 0),
+      };
     });
   });
 
@@ -136,12 +148,21 @@ function AttendancePage() {
         `/attendance/${selected.id}/validate/`,
         { status: newStatus, admin_note: adminNote }
       );
-      setSummary((prev) => prev ? {
-        ...prev,
-        records: prev.records.map((r) => r.id === selected.id ? updated : r),
-        present: prev.records.filter((r) => r.id === selected.id ? updated.status === "Present" : r.status === "Present").length,
-        late:    prev.records.filter((r) => r.id === selected.id ? updated.status === "Late"    : r.status === "Late").length,
-      } : prev);
+      setSummary((prev) => {
+        if (!prev) return prev;
+        const records = prev.records.map((r) => (r.id === selected.id ? updated : r));
+        const present = records.filter((r) => r.status === "Present").length;
+        const late = records.filter((r) => r.status === "Late").length;
+        const offDay = records.filter((r) => r.status === "Off Day").length;
+        return {
+          ...prev,
+          records,
+          present,
+          late,
+          offDay,
+          absent: Math.max(prev.totalTraders - present - late - offDay, 0),
+        };
+      });
       toast.success(`Attendance ${updated.user.name} → ${updated.status}`);
       setValidateModal(false);
     } catch (err) {
@@ -173,9 +194,10 @@ function AttendancePage() {
       />
 
       {/* KPI */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 mb-6">
         <StatCard label="Present"  value={summary?.present ?? 0}       icon={<CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />} accent="success" />
         <StatCard label="Late"     value={summary?.late ?? 0}           icon={<Clock className="h-4 w-4 sm:h-5 sm:w-5" />}       accent="warning" />
+        <StatCard label="Off Day"  value={summary?.offDay ?? 0}         icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="info" />
         <StatCard label="Absent"   value={summary?.absent ?? 0}         icon={<XCircle className="h-4 w-4 sm:h-5 sm:w-5" />}     accent="destructive" />
         <StatCard label="Total"    value={summary?.totalTraders ?? 0}   hint="Registered traders" icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="primary" />
       </div>
@@ -310,6 +332,7 @@ function AttendancePage() {
                   <SelectItem value="Present">Present</SelectItem>
                   <SelectItem value="Late">Late</SelectItem>
                   <SelectItem value="Absent">Absent</SelectItem>
+                  <SelectItem value="Off Day">Off Day</SelectItem>
                 </SelectContent>
               </Select>
             </div>

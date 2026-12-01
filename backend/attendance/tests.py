@@ -1,6 +1,9 @@
 from io import BytesIO
+from datetime import date
+from unittest.mock import patch
 
 from PIL import Image
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
@@ -124,3 +127,48 @@ class AttendanceCoverAssignmentTests(TestCase):
         with Image.open(record.selfie) as img:
             self.assertEqual(img.format, 'JPEG')
             self.assertEqual(img.size, (64, 64))
+
+
+class AttendanceOffDayTests(TestCase):
+    def setUp(self):
+        self.service = AttendanceService()
+        self.trader = User.objects.create_user(
+            username='offday_trader',
+            email='offday@example.com',
+            password='pass1234',
+            role='trader',
+        )
+
+    def test_off_day_limit_is_three_per_calendar_month(self):
+        today = date(2026, 7, 10)
+        for day in (date(2026, 7, 1), date(2026, 7, 3), date(2026, 7, 5)):
+            AttendanceRecord.objects.create(
+                user=self.trader,
+                date=day,
+                status=AttendanceRecord.STATUS_OFF_DAY,
+            )
+
+        with patch('attendance.services.timezone.localdate', return_value=today):
+            with self.assertRaises(ValidationError):
+                self.service.mark_off_day(self.trader)
+
+            quota = self.service.get_off_day_quota(self.trader)
+            self.assertEqual(quota, {'used': 3, 'limit': 3, 'remaining': 0})
+
+        with patch('attendance.services.timezone.localdate', return_value=date(2026, 8, 1)):
+            quota = self.service.get_off_day_quota(self.trader)
+            self.assertEqual(quota, {'used': 0, 'limit': 3, 'remaining': 3})
+
+    def test_marking_off_day_records_today_and_blocks_checkin(self):
+        today = date(2026, 7, 10)
+        with patch('attendance.services.timezone.localdate', return_value=today):
+            result = self.service.mark_off_day(self.trader)
+
+            self.assertEqual(result['record'].date, today)
+            self.assertEqual(result['record'].status, AttendanceRecord.STATUS_OFF_DAY)
+            self.assertIsNone(result['record'].check_in_time)
+            self.assertFalse(result['record'].selfie)
+            self.assertEqual(result['off_day_quota']['remaining'], 2)
+
+            with self.assertRaises(ValidationError):
+                self.service.check_in(self.trader, {})

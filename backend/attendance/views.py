@@ -17,6 +17,7 @@ from .services import AttendanceService
 from common.api import StandardizedModelViewSet
 from common.response import success_response, error_response
 from common.permissions import IsOwnerOrAdmin
+from users.models import User
 
 
 class AttendanceViewSet(StandardizedModelViewSet):
@@ -64,7 +65,6 @@ class AttendanceViewSet(StandardizedModelViewSet):
             # Also refresh dashboard stats
             from django.utils import timezone as tz
             from signals.models import Signal
-            from users.models import User
             today = tz.localdate()
             sigs = Signal.objects.filter(session_date=today)
             total = sigs.count() or 1
@@ -72,13 +72,17 @@ class AttendanceViewSet(StandardizedModelViewSet):
             from attendance.models import AttendanceRecord as AR
             att = AR.objects.filter(date=today)
             traders = User.objects.filter(role='trader').count()
+            present = att.filter(status='Present').count()
+            late = att.filter(status='Late').count()
+            off_day = att.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
             broadcast_dashboard_stats({
                 'todaySignals': sigs.count(),
                 'executionRate': round((executed / total) * 100),
                 'attendance': {
-                    'present': att.filter(status='Present').count(),
-                    'late': att.filter(status='Late').count(),
-                    'absent': max(traders - att.filter(status__in=['Present','Late']).count(), 0),
+                    'present': present,
+                    'late': late,
+                    'offDay': off_day,
+                    'absent': max(traders - present - late - off_day, 0),
                 },
             })
         except Exception:
@@ -93,12 +97,51 @@ class AttendanceViewSet(StandardizedModelViewSet):
     def today(self, request):
         records = self.service.get_today_records(request.user)
         shifts = self.service.get_schedule_shifts_for_user(request.user)
+        schedule = self.service.get_schedule_for_user(request.user)
         record_data = AttendanceSerializer(records, many=True, context={'request': request}).data
         return success_response({
             'checked_in': records.exists(),
             'records': record_data,
             'available_shifts': [AttendanceShiftSerializer(shift).data for shift in shifts],
+            'off_day_quota': self.service.get_off_day_quota(request.user),
+            'is_scheduled_off': (
+                isinstance(schedule, AttendanceScheduleEntry)
+                and schedule.assignment_type == AttendanceScheduleEntry.ASSIGNMENT_TYPE_OFF
+            ),
         })
+
+    @action(detail=False, methods=['post'], url_path='offday')
+    def offday(self, request):
+        try:
+            result = self.service.mark_off_day(request.user)
+        except ValidationError as exc:
+            return error_response(str(exc), status=status.HTTP_400_BAD_REQUEST)
+
+        record = result['record']
+        try:
+            from config.ws_broadcast import broadcast_attendance, broadcast_dashboard_stats
+            broadcast_attendance(AttendanceSerializer(record, context={'request': request}).data)
+            today = timezone.localdate()
+            today_records = AttendanceRecord.objects.filter(date=today)
+            traders = User.objects.filter(role='trader').count()
+            present = today_records.filter(status='Present').count()
+            late = today_records.filter(status='Late').count()
+            off_day = today_records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
+            broadcast_dashboard_stats({
+                'attendance': {
+                    'present': present,
+                    'late': late,
+                    'offDay': off_day,
+                    'absent': max(traders - present - late - off_day, 0),
+                },
+            })
+        except Exception:
+            pass
+
+        return success_response({
+            'record': AttendanceSerializer(record, context={'request': request}).data,
+            'off_day_quota': result['off_day_quota'],
+        }, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['patch'], permission_classes=[IsOwnerOrAdmin], url_path='validate')
     def validate(self, request, pk=None):
@@ -130,6 +173,7 @@ class AttendanceViewSet(StandardizedModelViewSet):
             'totalTraders': summary['totalTraders'],
             'present': summary['present'],
             'late': summary['late'],
+            'offDay': summary['offDay'],
             'absent': summary['absent'],
             'records': AttendanceSerializer(summary['records'], many=True, context={'request': request}).data,
         })

@@ -140,10 +140,13 @@ class AttendanceScheduleEntry(SoftDeleteModel, TimestampedModel):
 
 
 class AttendanceRecord(SoftDeleteModel, TimestampedModel):
+    STATUS_OFF_DAY = 'Off Day'
+
     STATUS_CHOICES = (
         ('Present', 'Present'),
         ('Late', 'Late'),
         ('Absent', 'Absent'),
+        (STATUS_OFF_DAY, 'Off Day'),
     )
 
     user = models.ForeignKey(
@@ -195,6 +198,11 @@ class AttendanceRecord(SoftDeleteModel, TimestampedModel):
         ]
         constraints = [
             models.UniqueConstraint(fields=['user', 'date', 'shift'], name='uniq_attendance_record_user_date_shift'),
+            models.UniqueConstraint(
+                fields=['user', 'date'],
+                condition=models.Q(status='Off Day'),
+                name='uniq_attendance_record_user_date_offday',
+            ),
         ]
 
     def __str__(self):

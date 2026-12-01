@@ -27,6 +27,9 @@ def admin_dashboard(request):
     mt5_accounts = MT5Account.objects.all()
     connected_accounts = mt5_accounts.filter(status='connected').count()
     total_accounts = mt5_accounts.count()
+    present = attendance.filter(status='Present').count()
+    late = attendance.filter(status='Late').count()
+    off_day = attendance.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
 
     return success_response({
         'totalTraders': traders.count(),
@@ -37,9 +40,10 @@ def admin_dashboard(request):
             'total': total_accounts,
         },
         'attendance': {
-            'present': attendance.filter(status='Present').count(),
-            'late': attendance.filter(status='Late').count(),
-            'absent': attendance.filter(status='Absent').count(),
+            'present': present,
+            'late': late,
+            'offDay': off_day,
+            'absent': max(traders.count() - present - late - off_day, 0),
         },
         'signalBreakdown': {
             'executed': executed,

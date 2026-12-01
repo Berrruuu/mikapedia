@@ -3,7 +3,7 @@ from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from app_settings.models import SystemSettings
@@ -14,6 +14,8 @@ from audit_logs.utils import create_audit
 
 
 class AttendanceService:
+    OFF_DAY_MONTHLY_LIMIT = 3
+
     def __init__(self, repository: AttendanceRepository | None = None):
         self.repository = repository or AttendanceRepository()
 
@@ -22,6 +24,52 @@ class AttendanceService:
 
     def get_today_records(self, user):
         return self.repository.get_all_for_user_on_date(user, timezone.localdate())
+
+    def get_off_day_quota(self, user, day=None):
+        if day is None:
+            day = timezone.localdate()
+
+        month_start = day.replace(day=1)
+        next_month = (month_start + timedelta(days=32)).replace(day=1)
+        used = AttendanceRecord.objects.filter(
+            user=user,
+            date__gte=month_start,
+            date__lt=next_month,
+            status=AttendanceRecord.STATUS_OFF_DAY,
+        ).count()
+        return {
+            'used': used,
+            'limit': self.OFF_DAY_MONTHLY_LIMIT,
+            'remaining': max(self.OFF_DAY_MONTHLY_LIMIT - used, 0),
+        }
+
+    def mark_off_day(self, user):
+        if getattr(user, 'role', None) != 'trader':
+            raise ValidationError('Only traders can mark an Off Day.')
+
+        today = timezone.localdate()
+        with transaction.atomic():
+            locked_user = User.objects.select_for_update().get(pk=user.pk)
+            schedule = self.get_schedule_for_user(locked_user, today)
+            if (
+                isinstance(schedule, AttendanceScheduleEntry)
+                and schedule.assignment_type == AttendanceScheduleEntry.ASSIGNMENT_TYPE_OFF
+            ):
+                raise ValidationError('Today is already scheduled as an Off Day.')
+            if AttendanceRecord.objects.filter(user=locked_user, date=today).exists():
+                raise ValidationError('Attendance is already recorded for today.')
+
+            quota = self.get_off_day_quota(locked_user, today)
+            if quota['remaining'] == 0:
+                raise ValidationError('You have used all 3 Off Days for this calendar month.')
+
+            record = AttendanceRecord.objects.create(
+                user=locked_user,
+                date=today,
+                status=AttendanceRecord.STATUS_OFF_DAY,
+            )
+
+        return {'record': record, 'off_day_quota': self.get_off_day_quota(user, today)}
 
     def get_schedule_for_user(self, user, day=None):
         if day is None:
@@ -158,6 +206,20 @@ class AttendanceService:
 
     def check_in(self, user, data: dict, files: dict | None = None, meta: dict | None = None):
         today = timezone.localdate()
+        if AttendanceRecord.objects.filter(
+            user=user,
+            date=today,
+            status=AttendanceRecord.STATUS_OFF_DAY,
+        ).exists():
+            raise ValidationError('Today is already marked as an Off Day.')
+
+        schedule = self.get_schedule_for_user(user, today)
+        if (
+            isinstance(schedule, AttendanceScheduleEntry)
+            and schedule.assignment_type == AttendanceScheduleEntry.ASSIGNMENT_TYPE_OFF
+        ):
+            raise ValidationError('Today is scheduled as an Off Day.')
+
         shift = self._resolve_check_in_shift(user, data, today)
 
         existing = None
@@ -246,12 +308,14 @@ class AttendanceService:
         total_traders = User.objects.filter(role='trader').count()
         present = records.filter(status='Present').count()
         late = records.filter(status='Late').count()
+        off_day = records.filter(status=AttendanceRecord.STATUS_OFF_DAY).count()
         return {
             'date': day,
             'totalTraders': total_traders,
             'present': present,
             'late': late,
-            'absent': max(total_traders - present - late, 0),
+            'offDay': off_day,
+            'absent': max(total_traders - present - late - off_day, 0),
             'records': records,
         }
 

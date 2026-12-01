@@ -156,7 +156,7 @@ export interface AdminDashboardData {
   todaySignals: number;
   executionRate: number;
   mt5Bridge?: { connected: number; total: number };
-  attendance: { present: number; late: number; absent: number };
+  attendance: { present: number; late: number; offDay: number; absent: number };
   signalBreakdown: {
     executed: number;
     missed: number;
@@ -336,7 +336,7 @@ export interface AttendanceRecord {
   user: import("./auth").AuthUser;
   date: string;
   shift?: AttendanceShift | null;
-  status: "Present" | "Late" | "Absent";
+  status: "Present" | "Late" | "Absent" | "Off Day";
   checkInTime: string | null;
   gpsValid: boolean;
   gpsDistanceM: number | null;

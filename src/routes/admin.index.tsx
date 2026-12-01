@@ -141,7 +141,11 @@ function AdminDashboard() {
   useWSEvent("signal_update", handleSignalWS);
 
   const handleDashStats = useCallback((data: unknown) => {
-    const stats = data as { todaySignals?: number; executionRate?: number; attendance?: { present: number; late: number; absent: number } };
+    const stats = data as {
+      todaySignals?: number;
+      executionRate?: number;
+      attendance?: { present: number; late: number; offDay?: number; absent: number };
+    };
     if (!stats) return;
     setDashboard((prev) => prev ? { ...prev, ...stats } as AdminDashboardData : prev);
   }, []);
@@ -152,6 +156,7 @@ function AdminDashboard() {
   const online = dashboard ? dashboard.attendance.present + dashboard.attendance.late : 0;
   const present = dashboard?.attendance.present ?? 0;
   const late = dashboard?.attendance.late ?? 0;
+  const offDay = dashboard?.attendance.offDay ?? 0;
   const absent = dashboard?.attendance.absent ?? 0;
   const missed = dashboard?.signalBreakdown.missed ?? 0;
   const wrong = dashboard?.signalBreakdown.wrongDirection ?? 0;
@@ -210,7 +215,7 @@ function AdminDashboard() {
       <div className="grid gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Total Traders" value={totalTraders} hint="Active accounts" icon={<Users className="h-4 w-4 sm:h-5 sm:w-5" />} accent="primary" trend={5} />
         <StatCard label="Online Now" value={online} hint={`${online}/${totalTraders} active`} icon={<Activity className="h-4 w-4 sm:h-5 sm:w-5" />} accent="success" />
-        <StatCard label="Attendance" value={`${present}/${totalTraders}`} hint={`${late} late · ${absent} absent`} icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="info" />
+        <StatCard label="Attendance" value={`${present}/${totalTraders}`} hint={`${late} late · ${offDay} off · ${absent} absent`} icon={<CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />} accent="info" />
         <StatCard label="Today's Signals" value={todaySignals} hint="From TradingView webhook" icon={<Radio className="h-4 w-4 sm:h-5 sm:w-5" />} accent="primary" />
         <StatCard label="Execution Rate" value={`${execRate}%`} hint="Signal SOP adherence" icon={<TrendingUp className="h-4 w-4 sm:h-5 sm:w-5" />} accent="success" trend={3} />
         <StatCard label="Followed" value={followed} hint="Compliant entries" icon={<CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />} accent="success" />

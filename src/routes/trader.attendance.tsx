@@ -63,6 +63,8 @@ interface AttendanceTodayResponse {
   checked_in: boolean;
   records: AttendanceRecord[];
   available_shifts: AttendanceShift[];
+  off_day_quota: { used: number; limit: number; remaining: number };
+  is_scheduled_off: boolean;
 }
 
 const OFFICE_LAT = -6.2088;
@@ -85,6 +87,8 @@ function TraderAttendance() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [availableShifts, setAvailableShifts] = useState<AttendanceShift[]>([]);
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
+  const [offDayQuota, setOffDayQuota] = useState({ used: 0, limit: 3, remaining: 3 });
+  const [isScheduledOff, setIsScheduledOff] = useState(false);
   const [loadingRecord, setLoadingRecord] = useState(true);
   const hasMultipleShifts = availableShifts.length > 1;
 
@@ -167,6 +171,8 @@ function TraderAttendance() {
         if (data) {
           setRecords(data.records ?? []);
           setAvailableShifts(data.available_shifts ?? []);
+          setOffDayQuota(data.off_day_quota ?? { used: 0, limit: 3, remaining: 3 });
+          setIsScheduledOff(data.is_scheduled_off ?? false);
 
           if (data.available_shifts?.length === 1) {
             setSelectedShiftId(data.available_shifts[0].id);
@@ -411,6 +417,41 @@ function TraderAttendance() {
     }
   };
 
+  const handleMarkOffDay = async () => {
+    setSubmitting(true);
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_BASE}/attendance/offday/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token ?? ""}`,
+          "Content-Type": "application/json",
+        },
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          payload?.data?.detail ?? payload?.error?.message ?? "Tidak dapat mencatat Off Day.",
+        );
+      }
+
+      const data = payload?.data as {
+        record?: AttendanceRecord;
+        off_day_quota?: typeof offDayQuota;
+      };
+      if (!data?.record) {
+        throw new Error("Respons Off Day tidak valid.");
+      }
+      setRecords([data.record]);
+      if (data.off_day_quota) setOffDayQuota(data.off_day_quota);
+      toast.success("Off Day hari ini berhasil dicatat.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Tidak dapat mencatat Off Day.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const now = new Date();
   const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
   const dateStr = now.toLocaleDateString("id-ID", {
@@ -428,6 +469,36 @@ function TraderAttendance() {
 
   const checkedRecords = records;
   const lastRecord = records[0];
+  const hasOffDayRecord = records.some((record) => record.status === "Off Day");
+
+  if (!loadingRecord && ((isScheduledOff && records.length === 0) || hasOffDayRecord)) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Personal"
+          title="Attendance Check-in"
+          description="Status kehadiran trading session hari ini."
+        />
+        <div className="max-w-lg mx-auto">
+          <Card className="p-6 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full mx-auto mb-4 bg-muted">
+              <CalendarClock className="h-8 w-8 text-primary" />
+            </div>
+            <div className="text-xl font-bold mb-1">Off Day</div>
+            <div className="text-sm text-muted-foreground mb-4">
+              {isScheduledOff && !hasOffDayRecord
+                ? "Hari ini sudah dijadwalkan sebagai libur."
+                : "Off Day hari ini sudah dicatat."}
+            </div>
+            <Badge variant="outline" className="bg-muted text-foreground">
+              Kuota bulan ini: {offDayQuota.used}/{offDayQuota.limit} · tersisa{" "}
+              {offDayQuota.remaining}
+            </Badge>
+          </Card>
+        </div>
+      </>
+    );
+  }
 
   if (!loadingRecord && alreadyCheckedAll && records.length > 0) {
     return (
@@ -523,6 +594,25 @@ function TraderAttendance() {
           </Badge>
         }
       />
+
+      <Card className="mb-4 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="font-semibold">Off Day / Libur</div>
+            <div className="text-sm text-muted-foreground">
+              Kuota bulan ini: {offDayQuota.used}/{offDayQuota.limit} · tersisa{" "}
+              {offDayQuota.remaining}. Pilihan ini langsung mencatat libur untuk hari ini.
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            disabled={submitting || offDayQuota.remaining <= 0}
+            onClick={handleMarkOffDay}
+          >
+            {submitting ? "Menyimpan…" : "Tandai Hari Ini Off Day"}
+          </Button>
+        </div>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Selfie capture */}

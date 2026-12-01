@@ -90,5 +90,5 @@ class AttendanceCheckInSerializer(serializers.Serializer):
 
 class AdminValidateSerializer(serializers.Serializer):
     """Payload for PATCH /api/attendance/{id}/validate/"""
-    status = serializers.ChoiceField(choices=['Present', 'Late', 'Absent'])
+    status = serializers.ChoiceField(choices=['Present', 'Late', 'Absent', 'Off Day'])
     admin_note = serializers.CharField(required=False, allow_blank=True)
